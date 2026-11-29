@@ -7,3 +7,35 @@ body {
     padding: 40px; 
     background: #c1fbe4; 
 }
+
+.shelf {
+    padding: 8px 12px;
+    margin: 6px 0;
+    border-left: 6px solid #999;
+    background: #f7f7f7;
+}
+
+.shelf .missing {
+    font-size: 0.9em;
+    color: #555;
+}
+
+.status-empty {
+    border-left-color: #d32f2f;
+}
+
+.status-low_stock {
+    border-left-color: #f57c00;
+}
+
+.status-medium_stock {
+    border-left-color: #fbc02d;
+}
+
+.status-high_stock {
+    border-left-color: #8bc34a;
+}
+
+.status-full {
+    border-left-color: #388e3c;
+}

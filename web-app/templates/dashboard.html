@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Snack Inventory Tracker</title>
+  <title>Fridge Inventory Tracker</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css')}}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css')}}">
 </head>
 <body>
-  <h1>Snack Inventory Tracker</h1>
+  <h1>Fridge Inventory Tracker</h1>
   <p><a href="/capture">Take a photo</a></p>
   
   <div id="alerts"></div>
@@ -19,11 +19,11 @@
     <img id="latest_photo" alt="Recent uploaded photo">
   </div>
 
-  <h2> Current Inventory: </h2>
-  <canvas id="current_chart"></canvas>
+  <h2> Shelf Status: </h2>
+  <div id="shelves"></div>
 
-  <h2> Inventory Over Time: </h2>
-  <canvas id="history_chart"></canvas>
+  <h2> Stock Status Over Time: </h2>
+  <canvas id="fill_chart"></canvas>
 
   <script src="{{ url_for('static', filename='js/dashboard.js')}}"></script>
 

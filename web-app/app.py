@@ -1,4 +1,4 @@
-"""Flask web app for the snack inventory tracker."""
+"""Flask web app for the fridge inventory tracker."""
 
 import io
 import logging
@@ -79,7 +79,7 @@ def create_app(config=None, collection=None):
     )
     if config:
         app.config.update(config)
-        app.logger.setLevel(logging.INFO)
+    app.logger.setLevel(logging.INFO)
 
     if collection is None:
         client = MongoClient(
@@ -168,5 +168,5 @@ def create_app(config=None, collection=None):
     return app
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     create_app().run(host="0.0.0.0", port=5000)

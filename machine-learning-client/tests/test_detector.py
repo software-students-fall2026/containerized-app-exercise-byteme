@@ -1,4 +1,4 @@
-"""Unit tests for the YOLO snack detector."""
+"""Unit tests for the YOLO shelf detector."""
 
 #  tests coverage 96%
 
@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
-from detector import SnackDetector
+from detector import ShelfDetector
 
 
 @pytest.fixture(name="image_bytes")
@@ -48,7 +48,7 @@ def make_mock_model(class_ids, names=None):
 def test_count_multiple_classes(image_bytes):
     """Count multiple detected object classes."""
     model = make_mock_model([0, 0, 0, 1, 1])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -59,7 +59,7 @@ def test_count_multiple_classes(image_bytes):
 def test_empty_detections(image_bytes):
     """Return an empty dictionary when no objects are found."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -70,7 +70,7 @@ def test_empty_detections(image_bytes):
 def test_single_class(image_bytes):
     """Count objects belonging to only one class."""
     model = make_mock_model([2, 2, 2, 2])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -80,7 +80,7 @@ def test_single_class(image_bytes):
 def test_empty_image():
     """Reject empty image bytes."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match="cannot be empty"):
         detector.detect_items(b"")
@@ -91,7 +91,7 @@ def test_empty_image():
 def test_invalid_image():
     """Reject bytes that are not a valid image."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match="Invalid image"):
         detector.detect_items(b"not an image")
@@ -102,7 +102,7 @@ def test_invalid_image():
 def test_model_receives_rgb_image(image_bytes):
     """Ensure the model receives an RGB Pillow image."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_items(image_bytes)
 
@@ -115,7 +115,7 @@ def test_model_receives_rgb_image(image_bytes):
 def test_model_reused_between_calls(image_bytes):
     """Verify the same model instance handles multiple images."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_items(image_bytes)
     detector.detect_items(image_bytes)
@@ -127,7 +127,7 @@ def test_model_reused_between_calls(image_bytes):
 def test_detect_objects_returns_detection_data(image_bytes):
     """Return image dimensions and complete detection records."""
     model = make_mock_model([0, 1])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_objects(image_bytes)
 
@@ -148,7 +148,7 @@ def test_detect_objects_returns_detection_data(image_bytes):
 def test_detect_objects_confidence_parameter(image_bytes):
     """Pass the requested confidence threshold to YOLO."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_objects(
         image_bytes,
@@ -164,7 +164,7 @@ def test_detect_objects_confidence_parameter(image_bytes):
 def test_detect_objects_default_confidence(image_bytes):
     """Use the default confidence threshold."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_objects(image_bytes)
 
@@ -176,7 +176,7 @@ def test_detect_objects_default_confidence(image_bytes):
 def test_detect_objects_empty_result(image_bytes):
     """Preserve image dimensions when no objects are detected."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_objects(image_bytes)
 
@@ -193,7 +193,7 @@ def test_detect_objects_empty_result(image_bytes):
 def test_detect_objects_invalid_confidence(image_bytes, confidence):
     """Reject invalid confidence thresholds."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(
         ValueError,
@@ -217,7 +217,7 @@ def test_detect_objects_invalid_confidence(image_bytes, confidence):
 def test_detect_objects_invalid_image(invalid_bytes, message):
     """Reject empty or invalid image data."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match=message):
         detector.detect_objects(invalid_bytes)
@@ -228,7 +228,7 @@ def test_detect_objects_invalid_image(invalid_bytes, message):
 def test_save_detections(image_bytes, tmp_path):
     """Save detection results as a valid JSON file."""
     model = make_mock_model([0, 1])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detections = detector.detect_objects(image_bytes)
     output_path = tmp_path / "detections.json"
@@ -257,7 +257,7 @@ def test_save_detections_creates_directory(tmp_path):
 
     output_path = tmp_path / "results" / "fridge" / "test.json"
 
-    saved_path = SnackDetector.save_detections(
+    saved_path = ShelfDetector.save_detections(
         detections,
         output_path,
     )
@@ -274,7 +274,7 @@ def test_save_detections_rejects_nan(tmp_path):
     }
 
     with pytest.raises(ValueError):
-        SnackDetector.save_detections(
+        ShelfDetector.save_detections(
             detections,
             tmp_path / "invalid.json",
         )

@@ -1,3 +1,19 @@
+const STATUS_LABELS = {
+    empty: 'Empty',
+    low_stock: 'Low', 
+    medium_stock: 'Medium', 
+    high_stock: "High",
+    full: 'Full',
+};
+
+function statusLabel(status){
+    return STATUS_LABELS[status] || status;
+}
+
+function percent(ratio){
+    return Math.round(ratio * 100) + '%';
+}
+
 function loadPhoto(){
     const card = document.getElementById('photo_card');
     const img = document.getElementById('latest_photo');
@@ -10,35 +26,100 @@ function loadPhoto(){
     img.src = '/latest-photo?t=' + Date.now();
 }
 
+function renderShelves(shelves){
+    const box = document.getElementById('shelves');
+    box.innerHTML = '';
+
+    for (const shelf of shelves){
+        const row = document.createElement('div');
+        row.className = 'shelf status-'+ shelf.status;
+
+        const name = document.createElement('strong');
+        name.textContent = shelf.shelf_id;
+
+        const level = document.createElement('span');
+        level.textContent = ` ${percent(shelf.fill_ratio)} (${statusLabel(shelf.status)})`;
+
+        row.append(name, level);
+
+        const missing = shelf.missing || [];
+        if(missing.length > 0){
+            const note = document.createElement('div');
+            note.className = 'missing';
+            note.textContent = 'Missing: ' + missing.join(', ');
+            row.append(note);
+        }
+        box.append(row);
+    }
+}
+
+function renderAlerts(alerts){
+    const box = document.getElementById('alerts');
+    box.innerHTML = '';
+
+    for (const alert of alerts){
+        const parts = [`${alert.shelf_id}: ${statusLabel(alert.status)}`];
+        if (alert.missing && alert.missing.length > 0){
+            parts.push('missing ' + alert.missing.join(', '));
+        }
+        const div = document.createElement('div');
+        div.className = 'alert';
+        div.textContent = parts.join(', ');
+        box.append(div);
+    }
+}
+
+function renderFillChart(fillHistory){
+    new Chart(document.getElementById('fill_chart'), {
+        type: 'line',
+        data: fillHistory,
+        options: {
+            spanGaps: true,
+            scales: {
+                y: {
+                    min: 0,
+                    max: 1,
+                    ticks: { callback: (value) => percent(value)},
+                },
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => `${ctx.dataset.label}: ${percent(ctx.parsed.y)}`,
+                    },
+                },
+            },
+        },
+    });
+}
+
 async function load(){
     loadPhoto();
-    const result = await fetch('/api/inventory');
-    const data = await result.json();
-    
-    if (data.current.labels.length === 0){
+
+    let data;
+    try {
+        const response = await fetch('/api/inventory');
+        if(!response.ok){
+            throw new Error('HTTP ' + response.status);
+        }
+        data = await response.json();
+    }
+    catch (error){
+        document.getElementById('alerts').textContent = 'Could not load inventory data.'
+        return;
+    }
+
+    const shelves = data.shelves || [];
+    if (shelves.length === 0){
         document.getElementById('empty').hidden = false;
         return;
     }
 
-    new Chart(document.getElementById('current_chart'), {
-        type: 'bar',
-        data: {
-            labels: data.current.labels,
-            datasets: [{ label: 'Count', data: data.current.data }],
-        },
-    });
+    renderShelves(shelves);
+    renderAlerts(data.alerts || []);
+    renderFillChart(data.fill_history);
 
-    new Chart(document.getElementById('history_chart'), {
-        type: 'line',
-        data: data.history,
-    });
-
-    const box = document.getElementById('alerts');
-    box.innerHTML = '';
-
-    if (data.low_stock.length > 0){
-        box.innerHTML = `<div class="alert"> Low stock: ${data.low_stock.join(', ')}</div>`;
-    }
 }
+ 
 
 load();
