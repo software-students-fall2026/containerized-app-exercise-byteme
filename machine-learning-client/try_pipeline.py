@@ -1,158 +1,156 @@
-"""Run an end-to-end test of the refrigerator analysis pipeline."""
+"""Locally verify the production refrigerator analysis pipeline."""
 
 import json
 from pathlib import Path
 from time import perf_counter
 
-from detector import SnackDetector
-from layer_detector import LayerDetector
-from layer_assignment import assign_objects_to_layers, save_layer_records
-from occupancy import analyze_layers
+from pipeline import FridgePipeline, NoLayersDetectedError
 
 
 BASE_DIR = Path(__file__).resolve().parent
 IMAGE_PATH = BASE_DIR / "fixtures/refrigerator_sample.jpg"
-OUTPUT_DIR = BASE_DIR / "outputs"
+OUTPUT_PATH = BASE_DIR / "outputs/pipeline_result.json"
 
-OBJECT_CONFIDENCE = 0.10
-LAYER_CONFIDENCE = 0.25
-OVERLAP_THRESHOLD = 0.50
-
-
-def save_json(data, filename):
-    """Save JSON-compatible pipeline results."""
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    path = OUTPUT_DIR / filename
-
-    with path.open("w", encoding="utf-8") as file:
-        json.dump(data, file, indent=2, allow_nan=False)
-
-    return path
+VALID_STATUSES = {
+    "empty",
+    "low_stock",
+    "medium_stock",
+    "high_stock",
+    "full",
+}
 
 
-def print_results(layer_records, occupancy_results):
-    """Display object assignments and occupancy results."""
-    print("\n========== PIPELINE RESULTS ==========")
+def validate_result(result):
+    """Check whether the result follows the web API data contract."""
+    assert isinstance(result["counts"], dict)
+    assert isinstance(result["shelves"], list)
+    assert result["shelves"]
 
-    for record, result in zip(layer_records, occupancy_results):
-        print(f"\nLayer: {result['layer_id']}")
-        print(f"Bounds: {result['bounds']}")
-        print(f"Layer confidence: {record['confidence']:.4f}")
+    required_fields = {
+        "shelf_id",
+        "fill_ratio",
+        "status",
+        "detected",
+        "missing",
+        "alert",
+    }
 
-        objects = record["objects"]
-        print(f"Objects detected: {len(objects)}")
+    for index, shelf in enumerate(result["shelves"], start=1):
+        assert required_fields <= shelf.keys()
+        assert shelf["shelf_id"] == f"S{index}"
+        assert 0 <= shelf["fill_ratio"] <= 1
+        assert shelf["status"] in VALID_STATUSES
+        assert isinstance(shelf["detected"], list)
+        assert isinstance(shelf["missing"], list)
+        assert isinstance(shelf["alert"], bool)
 
-        for obj in objects:
-            print(f"  - {obj['class']}: " f"confidence={obj['confidence']:.4f}")
+        assert shelf["alert"] == (shelf["status"] in {"empty", "low_stock"})
 
-        print(f"Layer area: {result['layer_area']:.2f}")
-        print(f"Occupied area: {result['occupied_area']:.2f}")
-        print(f"Occupancy: {result['occupancy_percent']:.2f}%")
-        print(f"Stock status: {result['status']}")
-        print(f"Alert: {result['alert']}")
+    assert "refrigerator" not in result["counts"]
+
+    for count in result["counts"].values():
+        assert isinstance(count, int)
+        assert count > 0
+
+    # Verify that the entire result is JSON-compatible.
+    json.dumps(result, allow_nan=False)
+
+
+def print_summary(result):
+    """Display shelf occupancy and alert information."""
+    print("\n========== INVENTORY SUMMARY ==========")
+
+    print("\nObject counts:")
+
+    for name, count in sorted(result["counts"].items()):
+        print(f"  {name}: {count}")
+
+    print("\nShelf analysis:")
+
+    for shelf in result["shelves"]:
+        print(f"\n  Shelf: {shelf['shelf_id']}")
+        print(f"  Fill ratio: {shelf['fill_ratio']:.2%}")
+        print(f"  Status: {shelf['status']}")
+        print(f"  Detected: {shelf['detected']}")
+        print(f"  Missing: {shelf['missing']}")
+        print(f"  Alert: {shelf['alert']}")
 
 
 def main():
-    """Execute all three refrigerator analysis modules."""
-    total_start = perf_counter()
-
-    print(f"Input image: {IMAGE_PATH}")
+    """Run and validate the production pipeline twice."""
     image_bytes = IMAGE_PATH.read_bytes()
 
-    # Initialize both YOLO models.
-    print("\nInitializing models...")
-    object_detector = SnackDetector()
-    layer_detector = LayerDetector()
+    print(f"Input image: {IMAGE_PATH}")
 
-    # Module 1: Object detection.
-    print("\n========== MODULE 1 ==========")
+    # Measure model initialization separately.
     start = perf_counter()
 
-    object_detections = object_detector.detect_objects(
-        image_bytes,
-        confidence=OBJECT_CONFIDENCE,
-    )
+    pipeline = FridgePipeline()
 
-    object_count = len(object_detections["objects"])
+    initialization_time = perf_counter() - start
 
-    save_json(object_detections, "object_detections.json")
+    print(f"Initialization time: {initialization_time:.3f}s")
 
-    print(f"Detected objects: {object_count}")
-    print(f"Execution time: {perf_counter() - start:.3f}s")
+    # First inference.
+    print("\n========== FIRST INFERENCE ==========")
 
-    # Module 2A: Layer detection.
-    print("\n========== MODULE 2A ==========")
     start = perf_counter()
 
-    layer_detections = layer_detector.detect_layers(
-        image_bytes,
-        confidence=LAYER_CONFIDENCE,
-    )
+    first_result = pipeline.analyze(image_bytes)
 
-    layer_count = len(layer_detections["layers"])
+    first_time = perf_counter() - start
 
-    save_json(layer_detections, "layer_detections.json")
+    validate_result(first_result)
 
-    print(f"Detected layers: {layer_count}")
-    print(f"Execution time: {perf_counter() - start:.3f}s")
+    print(f"First inference: {first_time:.3f}s")
+    print("Data contract validation passed.")
 
-    if layer_count == 0:
-        raise RuntimeError("No refrigerator layers detected")
+    # Second inference using the same models.
+    print("\n========== SECOND INFERENCE ==========")
 
-    # Module 2B: Object-to-layer assignment.
-    print("\n========== MODULE 2B ==========")
     start = perf_counter()
 
-    layer_records = assign_objects_to_layers(
-        object_detections,
-        layer_detections,
-        threshold=OVERLAP_THRESHOLD,
+    second_result = pipeline.analyze(image_bytes)
+
+    second_time = perf_counter() - start
+
+    validate_result(second_result)
+
+    print(f"Second inference: {second_time:.3f}s")
+    print("Data contract validation passed.")
+
+    # Check repeated inference consistency.
+    print(
+        "Repeated inference results identical:",
+        first_result == second_result,
     )
 
-    save_layer_records(
-        layer_records,
-        OUTPUT_DIR / "layer_records.json",
+    # Save the final API-compatible result.
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    with OUTPUT_PATH.open("w", encoding="utf-8") as file:
+        json.dump(second_result, file, indent=2, allow_nan=False)
+
+    print_summary(second_result)
+
+    print("\n========== PERFORMANCE SUMMARY ==========")
+
+    print(f"Model initialization: {initialization_time:.3f}s")
+    print(f"First inference: {first_time:.3f}s")
+    print(f"Second inference: {second_time:.3f}s")
+    print("Web request timeout: 30s")
+
+    print(
+        "Both inference calls within timeout:",
+        max(first_time, second_time) < 30,
     )
 
-    assigned_count = sum(len(layer["objects"]) for layer in layer_records)
-
-    print(f"Layer records: {len(layer_records)}")
-    print(f"Assigned objects: {assigned_count}")
-    print(f"Unassigned objects: {object_count - assigned_count}")
-    print(f"Execution time: {perf_counter() - start:.3f}s")
-
-    # Module 3: Occupancy calculation.
-    print("\n========== MODULE 3 ==========")
-    start = perf_counter()
-
-    occupancy_results = analyze_layers(layer_records)
-
-    save_json(occupancy_results, "occupancy_results.json")
-
-    print(f"Analyzed layers: {len(occupancy_results)}")
-    print(f"Execution time: {perf_counter() - start:.3f}s")
-
-    # Basic integration checks.
-    assert len(layer_records) == layer_count
-    assert len(occupancy_results) == layer_count
-    assert assigned_count <= object_count
-
-    assert all(0 <= result["occupancy_ratio"] <= 1 for result in occupancy_results)
-
-    assert all(
-        record["layer_id"] == result["layer_id"]
-        for record, result in zip(layer_records, occupancy_results)
-    )
-
-    # Display final results.
-    print_results(layer_records, occupancy_results)
-
-    print("\n========== TEST SUMMARY ==========")
-    print("All integration checks passed.")
-    print(f"Total execution time: {perf_counter() - total_start:.3f}s")
-    print(f"Results saved to: {OUTPUT_DIR}")
+    print(f"\nResult saved to: {OUTPUT_PATH}")
+    print("All pipeline validation checks passed.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except NoLayersDetectedError as error:
+        raise SystemExit(f"Layer detection failed: {error}") from error
