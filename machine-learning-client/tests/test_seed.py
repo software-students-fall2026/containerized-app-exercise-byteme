@@ -13,7 +13,7 @@ from occupancy import stock_status
 @pytest.fixture(name="collection")
 def fake_collection():
     """Return an isolated MongoDB collection."""
-    return mongomock.MongoClient(tz_aware=True).snack_tracker.inventory
+    return mongomock.MongoClient(tz_aware=True).fridge_tracker.inventory
 
 
 def test_seed_inserts_shelf_history(collection):

@@ -17,7 +17,7 @@ from db import get_collection, get_history, get_latest, save_record, serialize
 @pytest.fixture
 def collection():
     """Return an isolated fake inventory collection."""
-    return mongomock.MongoClient(tz_aware=True).snack_tracker.inventory
+    return mongomock.MongoClient(tz_aware=True).fridge_tracker.inventory
 
 
 def test_get_collection_uses_environment(monkeypatch):
@@ -32,7 +32,7 @@ def test_get_collection_uses_environment(monkeypatch):
         tz_aware=True,
         serverSelectionTimeoutMS=5000,
     )
-    assert result is mock_client.return_value["snack_tracker"]["inventory"]
+    assert result is mock_client.return_value["fridge_tracker"]["inventory"]
 
 
 def test_save_record(collection):

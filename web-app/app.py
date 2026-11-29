@@ -73,7 +73,7 @@ def create_app(config=None, collection=None):
     app = Flask(__name__)
     app.config.update(
         MONGO_URI=os.getenv("MONGO_URI", "mongodb://mongodb:27017"),
-        MONGO_DB_NAME=os.getenv("MONGO_DB_NAME", "snack_tracker"),
+        MONGO_DB_NAME=os.getenv("MONGO_DB_NAME", "fridge_tracker"),
         ML_CLIENT_URL=os.getenv("ML_CLIENT_URL", "http://ml-client:5001"),
         MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
     )
