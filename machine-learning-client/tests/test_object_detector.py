@@ -1,4 +1,4 @@
-"""Unit tests for SnackDetector.detect_objects with a mocked YOLO model.
+"""Unit tests for ShelfDetector.detect_objects with a mocked YOLO model.
 
 No real weights are loaded, so they will run fast in CI.
 """
@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
-from detector import SnackDetector
+from detector import ShelfDetector
 
 NAMES = {0: "bottle", 1: "orange", 2: "apple"}
 
@@ -50,7 +50,7 @@ def make_model(detections):
 def test_no_boxes_returns_empty_list(image_bytes):
     """No detections gives empty objects list, with image size still reported."""
 
-    detector = SnackDetector(model=make_model([]))
+    detector = ShelfDetector(model=make_model([]))
 
     result = detector.detect_objects(image_bytes)
     assert result == {"image_width": 40, "image_height": 30, "objects": []}
@@ -65,7 +65,7 @@ def test_n_boxes_returns_each_object(image_bytes):
             (2, 0.6, [0, 0, 40, 30]),
         ]
     )
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_objects(image_bytes)
 
@@ -88,7 +88,7 @@ def test_low_confidence_boxes_filtered(image_bytes):
             (0, 0.05, [1, 1, 2, 2]),
         ]
     )
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_objects(image_bytes, confidence=0.5)
 
@@ -102,7 +102,7 @@ def test_low_confidence_boxes_filtered(image_bytes):
 def test_default_confidence_is_passed(image_bytes):
     """Without a confidence argument, the 0.10 default is passed to YOLO."""
     model = make_model([(0, 0.12, [1, 1, 2, 2]), (1, 0.05, [1, 1, 2, 2])])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_objects(image_bytes)
 
@@ -114,7 +114,7 @@ def test_default_confidence_is_passed(image_bytes):
 def test_invalid_confidence_raises(image_bytes, confidence):
     """An out-of-range confidence is rejected before the model runs."""
     model = make_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match="between 0 and 1"):
         detector.detect_objects(image_bytes, confidence=confidence)
@@ -132,7 +132,7 @@ def test_invalid_confidence_raises(image_bytes, confidence):
 def test_bad_image_raises(bad_bytes, message):
     """Empty or non-image data raises ValueError before the model runs."""
     model = make_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match=message):
         detector.detect_objects(bad_bytes)
