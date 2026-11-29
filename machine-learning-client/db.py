@@ -1,6 +1,7 @@
 """Save and retrieve snack inventory snapshots."""
 
 import os
+from copy import deepcopy
 from datetime import datetime, timezone
 
 from pymongo import MongoClient
@@ -30,12 +31,20 @@ def serialize(record):
     return result
 
 
-def save_record(collection, counts):
-    """Save one inventory snapshot and return its JSON-safe form."""
+def save_record(collection, counts=None, *, shelves=None):
+    """Save counts and/or shelf results with a UTC timestamp.
+
+    Existing count-only calls retain their original record shape. Shelf results
+    use the dashboard fields ``shelf_id``, ``fill_ratio``, ``status`` and optional
+    ``missing``. The caller supplies these results; this function does not map
+    detector fields or recalculate statuses and alerts.
+    """
     record = {
         "timestamp": datetime.now(timezone.utc),
-        "counts": dict(counts),
+        "counts": dict(counts) if counts is not None else {},
     }
+    if shelves is not None:
+        record["shelves"] = deepcopy(shelves)
     collection.insert_one(record)
     return serialize(record)
 
