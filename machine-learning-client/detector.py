@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 class ShelfDetector:  # pylint: disable=too-few-public-methods
-    """Detect and count objects in vending machine images"""
+    """Detect objects and expose their original image coordinates"""
 
     def __init__(self, model=None, model_path="yolo11m.pt"):
         """Initialize the detector with a YOLO model"""
