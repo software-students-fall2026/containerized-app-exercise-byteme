@@ -1,4 +1,4 @@
-"""YOLO-based object detection for snack inventory tracking."""
+"""YOLO-based object detection for shelf inventory tracking."""
 
 import json
 from collections import Counter

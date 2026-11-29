@@ -1,4 +1,4 @@
-"""Unit tests for the YOLO snack detector."""
+"""Unit tests for the YOLO shelf detector."""
 
 #  tests coverage 96%
 
