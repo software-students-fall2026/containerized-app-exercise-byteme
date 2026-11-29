@@ -121,7 +121,7 @@ def create_app(config=None, collection=None, pipeline=None):
         )
 
     @app.route("/analyze", methods=["POST"])
-    def analyze(): # pylint: disable=too-many-return-statements
+    def analyze():  # pylint: disable=too-many-return-statements
         """Analyze an uploaded refrigerator image and save its results."""
         image = request.files.get("image")
 
