@@ -14,7 +14,7 @@ def get_collection():
         tz_aware=True,
         serverSelectionTimeoutMS=5000,
     )
-    return client["snack_tracker"]["inventory"]
+    return client["fridge_tracker"]["inventory"]
 
 
 def serialize(record):

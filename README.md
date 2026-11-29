@@ -34,8 +34,8 @@ Remaining integration work:
 - Mapping ML `layer_id` / `occupancy_ratio` output to API `shelf_id` / `fill_ratio`
 - Expected-item comparison to generate missing-item results from actual detections
 - Agreement on shelf status thresholds and configuration
-- ML Dockerfile, Docker Compose configuration, and environment example file
-- Automated Docker build checks and full three-service verification
+- ML Dockerfile, Docker Compose configuration.
+- ML Docker build check and full three-service integration verification
 - Extending ML lint/coverage targets and tests to the newer occupancy, layer detection, and assignment modules
 
 ## Architecture
@@ -124,7 +124,7 @@ In the same terminal, configure the local addresses and insert demo snapshots:
 
 ```bash
 export MONGO_URI="mongodb://localhost:27017"
-export MONGO_DB_NAME="snack_tracker"
+export MONGO_DB_NAME="fridge_tracker"
 export ML_CLIENT_URL="http://localhost:5001"
 cd machine-learning-client
 pipenv run python seed.py
@@ -155,18 +155,41 @@ MONGO_URI="mongodb://localhost:27017" pipenv run python seed.py
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `MONGO_URI` | MongoDB connection address used by both subsystems | `mongodb://mongodb:27017` |
-| `MONGO_DB_NAME` | Web app database name | `snack_tracker` |
+| `MONGO_DB_NAME` | Web app database name | `fridge_tracker` |
 | `ML_CLIENT_URL` | Base URL used by the web app to contact the ML service | `http://ml-client:5001` |
 
 The default hostnames are intended for a shared container network. Use localhost addresses when running the Python applications directly on your computer.
 
-The ML database helper and seed script currently use the fixed database `snack_tracker` and collection `inventory`; `MONGO_DB_NAME` only configures the web app. Keep the web app pointed at `snack_tracker` when using these helpers.
+The ML database helper and seed script currently use the fixed database `fridge_tracker` and collection `inventory`; `MONGO_DB_NAME` only configures the web app. Keep the web app pointed at `fridge_tracker` when using these helpers.
 
-There is no environment example file in this checkout. The application code reads exported variables directly. These instructions do not require creating a `.env` file; `WEB_HOST_PORT` and `MONGO_HOST_PORT` are not currently application settings.
+### Environment example
+
+Copy the example from the repository root:
+
+```bash
+cp .env.example .env
+```
+
+Load the values into your terminal before starting a service:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+Repeat these commands in each terminal used to start a service.
+The application does not automatically load `.env`.
+
+The example uses localhost addresses. For Docker, use service names
+matching the Compose configuration. Keep `MONGO_DB_NAME=fridge_tracker`
+because the ML database helper currently uses that database directly.
+
+Do not commit `.env` or put real credentials in `.env.example`.
 
 ## Inventory Data Contract
 
-A shelf snapshot in `snack_tracker.inventory` contains a UTC datetime and shelf records:
+A shelf snapshot in `fridge_tracker.inventory` contains a UTC datetime and shelf records:
 
 ```python
 {
@@ -270,9 +293,9 @@ The smoke-test script requires a running web app, MongoDB, a working ML service,
 pipenv run python smoke_test.py http://localhost:5050 --image /absolute/path/to/fridge.jpg
 ```
 
-It currently checks `/health`, `/api/inventory`, and `/upload`. Its upload assertion still requires legacy `counts` in the ML response; it needs updating for shelf-only responses and does not currently check `/latest-photo` or shelf alert correctness. It cannot pass against the seeded-dashboard-only setup without an ML service.
+It checks `/health`, `/api/inventory` (including shelves and alerts), and `/upload` (each returned shelf must have a `shelf_id` and `status`).
 
-The standalone `try_pipeline.py` script is also pending repair: it still imports `SnackDetector`, while `detector.py` now defines `ShelfDetector`. It writes diagnostic JSON files rather than MongoDB snapshots and does not establish that the deployed three-service flow works.
+The standalone `try_pipeline.py` script runs the ML pipeline on a local image and writes diagnostic JSON files; it does not write to MongoDB.
 
 ## Development Workflow
 

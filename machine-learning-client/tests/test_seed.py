@@ -7,12 +7,13 @@ import mongomock
 import pytest
 
 from seed import DEMO_TAG, demo_snapshots, main, seed_database
+from occupancy import stock_status
 
 
 @pytest.fixture(name="collection")
 def fake_collection():
     """Return an isolated MongoDB collection."""
-    return mongomock.MongoClient(tz_aware=True).snack_tracker.inventory
+    return mongomock.MongoClient(tz_aware=True).fridge_tracker.inventory
 
 
 def test_seed_inserts_shelf_history(collection):
@@ -34,9 +35,17 @@ def test_seed_inserts_shelf_history(collection):
         for shelf in record["shelves"]:
             assert required <= shelf.keys()
             assert 0 <= shelf["fill_ratio"] <= 1
+            assert shelf["status"] == stock_status(shelf["fill_ratio"])
+            assert not shelf["missing"]
             statuses.add(shelf["status"])
 
-    assert statuses == {"empty", "low_stock", "in_stock", "unknown"}
+    assert statuses == {
+        "empty",
+        "low_stock",
+        "medium_stock",
+        "high_stock",
+        "full",
+    }
 
 
 def test_seed_is_repeatable_and_preserves_existing_data(collection):
@@ -66,3 +75,21 @@ def test_main_reports_inserted_snapshots(collection, capsys):
         main()
 
     assert "Inserted 3 demo snapshots." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("ratio", "expected"),
+    [
+        (0.0, "empty"),
+        (0.001, "low_stock"),
+        (0.1999, "low_stock"),
+        (0.20, "medium_stock"),
+        (0.7999, "medium_stock"),
+        (0.80, "high_stock"),
+        (0.9999, "high_stock"),
+        (1.0, "full"),
+    ],
+)
+def test_occupancy_status_boundaries(ratio, expected):
+    """Keep demo statuses consistent at occupancy threshold boundaries."""
+    assert stock_status(ratio) == expected
