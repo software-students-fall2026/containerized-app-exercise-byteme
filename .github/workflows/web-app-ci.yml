@@ -42,6 +42,9 @@ jobs:
       - name: Check code quality
         run: pipenv run pylint app.py inventory.py chart_data.py tests
 
+      - name: Build web Docker image
+        run: docker build --tag fridge-web:ci .
+
       - name: Run tests with coverage
         run: |
           pipenv run pytest tests \
