@@ -2,9 +2,9 @@
 
 [![Lint](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml/badge.svg)](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml)
 
-Fridge Inventory Tracker helps users monitor a fridge. Users take a photo in their browser or upload an image. The planned machine learning service detects objects, counts them by class, and saves inventory snapshots to MongoDB. The web dashboard displays current counts, inventory history, and low-stock alerts.
+Fridge Inventory Tracker helps users monitor a fridge and its layers. Users take a photo in their browser or upload an image. The planned machine learning service detects objects, calculates each layer's area and the occupied area, determining stock status of low_stock, medium_stock, or full_stock, and saves inventory snapshots to MongoDB. The web dashboard displays stock_status for each shelf layer, stock_status history, and low-stock alerts.
 
-The project uses common object categories such as bottles, cups, and fruit rather than specific snack brands.
+The project uses common object categories such as bottles, cups, and fruit rather than specific brands.
 
 ## Team
 
@@ -119,16 +119,16 @@ Set these variables in the terminal where you start the application. The current
 Start MongoDB:
 
 ```bash
-docker run --name snack-mongodb \
+docker run --name shelf-mongodb \
   -p 127.0.0.1:27017:27017 \
-  -v snack-mongo-data:/data/db \
+  -v shelf-mongo-data:/data/db \
   -d mongo
 ```
 
 The named volume preserves database files between container restarts. To restart an existing stopped container, use:
 
 ```bash
-docker start snack-mongodb
+docker start shelf-mongodb
 ```
 
 From the repository’s `web-app` directory, set the local environment variables above and run:
@@ -191,7 +191,7 @@ Levels are `low`, `moderate`, or `full`. The inventory API returns `history` (le
 
 The inventory API returns `history`, `current`, and `low_stock`.
 
-Currently, low stock means **fewer than three items**. Item classes are inferred from the returned history; missing counts for those classes are treated as zero. Classes absent from the entire returned history are not tracked.
+Currently, low stock means **occupancy < 20%**. Item classes are inferred from the returned history; missing counts for those classes are treated as zero. Classes absent from the entire returned history are not tracked.
 
 ## Tests and Code Quality
 
