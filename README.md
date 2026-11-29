@@ -2,14 +2,14 @@
 
 [![Lint](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml/badge.svg)](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml)
 
-Fridge Inventory Tracker helps users monitor a fridge and its layers. Users take a photo in their browser or upload an image. The planned machine learning service detects objects, calculates each layer's area and the occupied area, determining stock status of low_stock, medium_stock, or full_stock, and saves inventory snapshots to MongoDB. The web dashboard displays stock_status for each shelf layer, stock_status history, and low-stock alerts.
+Fridge Inventory Tracker helps users monitor a fridge and its shelves and what is missing. Users take a photo in their browser or upload an image. The planned machine learning service detects food items, computes each shelf's fill ratio and saves the result to MongoDB. The web dashboard displays the latest photo, per-shelf status, history, and missing-item alerts. 
 
 The project uses common object categories such as bottles, cups, and fruit rather than specific brands.
 
 ## Team
 
 - [Tracy](https://github.com/TracyWang0904): web backend and web Dockerfile
-- [Emma](https://github.com/emma6594): camera interface, dashboard, and chart formatting
+- [Emma](https://github.com/emma6594): camera interface, dashboard, smoke test, and chart formatting
 - [Uuree](https://github.com/Uuriii1003): database helpers, alerts, CI, seed data, and documentation
 - [Jingjing](https://github.com/JingjingWang129): object detection, ML service, and Docker Compose
 
@@ -31,14 +31,31 @@ Browser camera or image upload
      ML client /analyze
              |
              v
-     Detection → MongoDB
-                     |
-                     v
-          Web app /api/inventory
-                     |
-                     v
-                 Dashboard
+     Detection → shelf fill ratio + missing items -> MongoDB
+                                                        |
+                                                        v
+                                              Web app /api/inventory
+                                                        |
+                                                        v
+                                                    Dashboard
 ```
+
+## How the Analysis Works
+
+- The camera stays fixed. Each shelf has a fixed region (a bounding box in normalized coordinates) in a layour configuration.
+- `fill_ratio` = union area of the detected objects inside the shelf ÷ shelf area.
+- Status thresholds:
+
+| Status | Fill ratio |
+| --- | --- |
+| `empty` | exactly 0% |
+| `low_stock` | above 0% and below 20% |
+| `medium_stock` | 20% to below 80% |
+| `high_stock` | 80% to below 100% |
+| `full` | exactly 100%
+
+- **Missing items:** each shelf has an expected item list. Expected items that are not detected are reported as missing.
+- **Alerts:** `empty` and `low_stock` shelves, plus any missing items.
 
 ## Current Status
 
@@ -71,7 +88,20 @@ Full image analysis requires the ML service, which is not yet included in this c
 
 Browser camera capture requires localhost or HTTPS.
 
-## Local Setup
+## Quick Start (Docker Compose)
+
+From the repository root:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open [http://localhost:5050](http://localhost:5050). 
+
+Stop everything with `Ctrl+C`, then `docker compose down`. Database data is kept in a named volume between runs.
+
+## Local Setup (without Docker)
 
 Clone the repository:
 
@@ -101,6 +131,10 @@ pipenv sync --dev
 | `MONGO_URI` | MongoDB connection address | `mongodb://mongodb:27017` |
 | `MONGO_DB_NAME` | Web app database name | `snack_tracker` |
 | `ML_CLIENT_URL` | ML service base URL | `http://ml-client:5001` |
+| `WEB_HOST_PORT` | Host port for the web app (Docker Compose) | `5050` |
+| `MONGO_HOST_PORT` | Host port for MongoDB (Docker Compose) | `27017` |
+
+`.env.example` lists these settings. Docker Compose reads `.env` from the repository root. Do not commit `.env`.
 
 The ML database helper uses database `snack_tracker` and collection `inventory`. Keep the web app configured to use the same database.
 
@@ -148,15 +182,21 @@ Inventory snapshots use this structure:
 ```python
 {
     "timestamp": datetime.now(timezone.utc),
-    "counts": {
-        "bottle": 4,
-        "cup": 2,
-        "banana": 0,
-    },
+    "counts": {"bottle":2},
+    "shelves": [
+      {
+        "shelf_id": "S1",
+        "fill_ratio": 0.1,
+        "status": "low_stock",
+        "missing": [],
+      }
+    ],
 }
 ```
 
 Timestamps are stored as MongoDB datetimes and returned as ISO-formatted strings. MongoDB’s internal `_id` is excluded from API output.
+
+The latest photo is stored in the `latest_photo` collection as one document, `{"_id": "latest", "data": <bytes>, "mimetype": "image/jpeg"}`, which each successful upload replaces.
 
 The ML database module provides:
 
@@ -174,11 +214,9 @@ The ML database module provides:
 | POST | `/upload` | Forward an image to the ML service: saves it as the latest photo if analysis is successful |
 | GET | `/latest-photo` | The last successfully analyzed image (404 if none) |
 | GET | `/health` | Checks MongoDB and the ML service |
-| GET | `/api/inventory` | Dashboard data |
+| GET | `/api/inventory` | Latest shelf status, history for charts, and alerts |
 
-The ML endpoint `POST / analyze` retunrs `{"shelves": {"top": "low", "middle": "full"}}`
-
-The latest photo is stored in the `latest_photo` collection as one document, `{"_id": "latest", "data": <bytes>, "mimetype": "image/jpeg"}`, which each new upload replaces.
+The ML endpoint `POST / analyze` returns `{"shelves": {"top": "low", "middle": "full"}}`
 
 
 Uploads use multipart field `image`. The planned ML endpoint is `POST /analyze`, with a response such as:
@@ -190,8 +228,6 @@ Uploads use multipart field `image`. The planned ML endpoint is `POST /analyze`,
 Levels are `low`, `moderate`, or `full`. The inventory API returns `history` (level per shelf over time), `current` (latest level per shelf) and `alerts` (shelves whose latest level is low).
 
 The inventory API returns `history`, `current`, and `low_stock`.
-
-Currently, low stock means **occupancy < 20%**. Item classes are inferred from the returned history; missing counts for those classes are treated as zero. Classes absent from the entire returned history are not tracked.
 
 ## Tests and Code Quality
 

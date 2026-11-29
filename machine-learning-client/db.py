@@ -1,4 +1,4 @@
-"""Save and retrieve snack inventory snapshots."""
+"""Save and retrieve shelf inventory snapshots."""
 
 import os
 from datetime import datetime, timezone

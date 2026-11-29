@@ -6,7 +6,50 @@ const start_btn = document.getElementById('start_btn');
 const photo_btn = document.getElementById('photo_btn');
 const file_input = document.getElementById('file_input');
 const status_msg = document.getElementById('status');
+const result_box = document.getElementById('result');
 let stream = null;
+
+const STATUS_LABELS = {
+    empty: 'Empty',
+    low_stock: 'Low',
+    medium_stock: 'Medium', 
+    high_stock: 'High',
+    full: 'Full',
+};
+
+function statusLabel(status){
+    return STATUS_LABELS[status] || status;
+}
+
+function percent(ratio){
+    return Math.round(ratio * 100) + '%';
+}
+
+function renderResult(shelves){
+    result_box.innerHTML = '';
+
+    for (const shelf of shelves){
+        const row = document.createElement('div');
+        row.className = 'shelf status-'+ shelf.status;
+
+        const name = document.createElement('strong');
+        name.textContent = shelf.shelf_id;
+
+        const level = document.createElement('span');
+        level.textContent = ` ${percent(shelf.fill_ratio)} (${statusLabel(shelf.status)})`;
+
+        row.append(name, level);
+
+        const missing = shelf.missing || [];
+        if(missing.length > 0){
+            const note = document.createElement('div');
+            note.className = 'missing';
+            note.textContent = 'Missing: ' + missing.join(', ');
+            row.append(note);
+        }
+        result_box.append(row);
+    }
+}
 
 start_btn.addEventListener('click', async () => {
     try {
@@ -28,13 +71,21 @@ async function uploadImage(blob, filename){
     const form = new FormData();
     form.append('image', blob, filename);
     status_msg.textContent = "Uploading...";
+    result_box.innerHTML = '';
 
     try{
         const r = await fetch ('/upload', { method: 'POST', body: form});
         const result = await r.json();
 
         if(r.ok){
-          status_msg.textContent = 'Found: ' + JSON.stringify(result.counts);
+            const shelves = result.shelves || [];
+            if (shelves.length === 0){
+                status_msg.textContent = 'Analyzed, but no shelves were found.';
+            }
+            else{
+                status_msg.textContent = 'Analysis complete:';
+                renderResult(shelves);
+            }
         }
         else{
           status_msg.textContent = 'Error: ' + (result.error || r.status);
