@@ -34,8 +34,8 @@ Remaining integration work:
 - Mapping ML `layer_id` / `occupancy_ratio` output to API `shelf_id` / `fill_ratio`
 - Expected-item comparison to generate missing-item results from actual detections
 - Agreement on shelf status thresholds and configuration
-- ML Dockerfile, Docker Compose configuration, and environment example file
-- Automated Docker build checks and full three-service verification
+- ML Dockerfile, Docker Compose configuration.
+- ML Docker build check and full three-service integration verification
 - Extending ML lint/coverage targets and tests to the newer occupancy, layer detection, and assignment modules
 
 ## Architecture
@@ -162,7 +162,30 @@ The default hostnames are intended for a shared container network. Use localhost
 
 The ML database helper and seed script currently use the fixed database `snack_tracker` and collection `inventory`; `MONGO_DB_NAME` only configures the web app. Keep the web app pointed at `snack_tracker` when using these helpers.
 
-There is no environment example file in this checkout. The application code reads exported variables directly. These instructions do not require creating a `.env` file; `WEB_HOST_PORT` and `MONGO_HOST_PORT` are not currently application settings.
+### Environment example
+
+Copy the example from the repository root:
+
+```bash
+cp .env.example .env
+```
+
+Load the values into your terminal before starting a service:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+Repeat these commands in each terminal used to start a service.
+The application does not automatically load `.env`.
+
+The example uses localhost addresses. For Docker, use service names
+matching the Compose configuration. Keep `MONGO_DB_NAME=snack_tracker`
+because the ML database helper currently uses that database directly.
+
+Do not commit `.env` or put real credentials in `.env.example`.
 
 ## Inventory Data Contract
 
