@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 from ultralytics import YOLO
 
-from detector import SnackDetector
+from detector import ShelfDetector
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -35,7 +35,7 @@ def test_real_image():  # pylint: disable=too-many-locals
 
     # Run the project's detector interface
     model = YOLO(MODEL_PATH)
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     counts = detector.detect_items(image_bytes)
 

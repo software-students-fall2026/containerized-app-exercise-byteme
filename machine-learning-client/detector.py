@@ -1,10 +1,10 @@
-"""YOLO-based object detection for snack inventory tracking."""
+"""YOLO-based object detection for shelf inventory tracking."""
 
 from collections import Counter
 from io import BytesIO
 
 
-class SnackDetector:  # pylint: disable=too-few-public-methods
+class ShelfDetector:  # pylint: disable=too-few-public-methods
     """Detect and count objects in vending machine images"""
 
     def __init__(self, model=None, model_path="yolo11n.pt"):

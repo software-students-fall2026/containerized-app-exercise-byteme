@@ -1,4 +1,4 @@
-"""Unit tests for the YOLO snack detector."""
+"""Unit tests for the YOLO shelf detector."""
 #  tests coverage 92%
 
 from io import BytesIO
@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from PIL import Image
 
-from detector import SnackDetector
+from detector import ShelfDetector
 
 
 @pytest.fixture(name="image_bytes")
@@ -43,7 +43,7 @@ def make_mock_model(class_ids, names=None):
 def test_count_multiple_classes(image_bytes):
     """Count multiple detected object classes."""
     model = make_mock_model([0, 0, 0, 1, 1])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -54,7 +54,7 @@ def test_count_multiple_classes(image_bytes):
 def test_empty_detections(image_bytes):
     """Return an empty dictionary when no objects are found."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -65,7 +65,7 @@ def test_empty_detections(image_bytes):
 def test_single_class(image_bytes):
     """Count objects belonging to only one class."""
     model = make_mock_model([2, 2, 2, 2])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     result = detector.detect_items(image_bytes)
 
@@ -75,7 +75,7 @@ def test_single_class(image_bytes):
 def test_empty_image():
     """Reject empty image bytes."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match="cannot be empty"):
         detector.detect_items(b"")
@@ -86,7 +86,7 @@ def test_empty_image():
 def test_invalid_image():
     """Reject bytes that are not a valid image."""
     model = make_mock_model([])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     with pytest.raises(ValueError, match="Invalid image"):
         detector.detect_items(b"not an image")
@@ -97,7 +97,7 @@ def test_invalid_image():
 def test_model_receives_rgb_image(image_bytes):
     """Ensure the model receives an RGB Pillow image."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_items(image_bytes)
 
@@ -110,7 +110,7 @@ def test_model_receives_rgb_image(image_bytes):
 def test_model_reused_between_calls(image_bytes):
     """Verify the same model instance handles multiple images."""
     model = make_mock_model([0])
-    detector = SnackDetector(model=model)
+    detector = ShelfDetector(model=model)
 
     detector.detect_items(image_bytes)
     detector.detect_items(image_bytes)
