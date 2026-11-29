@@ -40,7 +40,7 @@ jobs:
         run: pipenv run black --check .
 
       - name: Check code quality
-        run: pipenv run pylint db.py detector.py layout.py inventory.py tests
+        run: pipenv run pylint db.py detector.py layout.py inventory.py seed.py tests
 
       - name: Run tests with coverage
         run: |
@@ -49,5 +49,6 @@ jobs:
             --cov=detector \
             --cov=layout \
             --cov=inventory \
+            --cov=seed \
             --cov-report=term-missing \
             --cov-fail-under=80
