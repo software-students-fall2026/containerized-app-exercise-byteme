@@ -3,75 +3,47 @@
 from datetime import datetime, timezone
 
 from db import get_collection
+from occupancy import stock_status
 
 DEMO_TAG = "fridge-demo-v1"
 
 
 def demo_snapshots():
-    """Return historical snapshots using the agreed shelf data contract."""
+    """Return shelf snapshots using the shared occupancy status policy."""
+
+    def shelf(shelf_id, ratio, detected):
+        """Build a shelf record using the production status calculation."""
+        return {
+            "shelf_id": shelf_id,
+            "fill_ratio": ratio,
+            "status": stock_status(ratio),
+            "detected": detected,
+            "missing": [],
+        }
+
     observations = [
         (
             9,
             [
-                {
-                    "shelf_id": "S1",
-                    "fill_ratio": 0.65,
-                    "status": "in_stock",
-                    "detected": ["apple", "banana"],
-                    "missing": [],
-                },
-                {
-                    "shelf_id": "S2",
-                    "fill_ratio": 0.50,
-                    "status": "in_stock",
-                    "detected": ["bottle"],
-                    "missing": [],
-                },
+                shelf("S1", 1.0, ["apple", "banana"]),
+                shelf("S2", 0.90, ["bottle"]),
+                shelf("S3", 0.50, ["orange"]),
             ],
         ),
         (
             10,
             [
-                {
-                    "shelf_id": "S1",
-                    "fill_ratio": 0.20,
-                    "status": "low_stock",
-                    "detected": ["apple"],
-                    "missing": ["banana"],
-                },
-                {
-                    "shelf_id": "S2",
-                    "fill_ratio": 0.40,
-                    "status": "in_stock",
-                    "detected": ["bottle"],
-                    "missing": [],
-                },
+                shelf("S1", 0.50, ["apple"]),
+                shelf("S2", 0.20, ["bottle"]),
+                shelf("S3", 0.10, ["orange"]),
             ],
         ),
         (
             11,
             [
-                {
-                    "shelf_id": "S1",
-                    "fill_ratio": 0.05,
-                    "status": "empty",
-                    "detected": [],
-                    "missing": ["apple", "banana"],
-                },
-                {
-                    "shelf_id": "S2",
-                    "fill_ratio": 0.45,
-                    "status": "in_stock",
-                    "detected": ["bottle"],
-                    "missing": ["orange"],
-                },
-                {
-                    "shelf_id": "S3",
-                    "fill_ratio": 0.0,
-                    "status": "unknown",
-                    "detected": [],
-                    "missing": [],
-                },
+                shelf("S1", 0.0, []),
+                shelf("S2", 0.10, ["bottle"]),
+                shelf("S3", 0.50, ["orange"]),
             ],
         ),
     ]
