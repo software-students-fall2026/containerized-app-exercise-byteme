@@ -31,7 +31,7 @@ def fake_pipeline(objects, found_layers):
 
 def test_filter_objects_removes_refrigerator():
     """The fridge itself is not inventory, and the input is not changed."""
-    original = {**SIZE, "object": [FRIDGE, MILK]}
+    original = {**SIZE, "objects": [FRIDGE, MILK]}
 
     result = filter_objects(original)
 
