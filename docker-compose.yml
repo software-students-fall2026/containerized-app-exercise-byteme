@@ -1,0 +1,82 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    restart: unless-stopped
+
+    volumes:
+      - mongo-data:/data/db
+
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "db.adminCommand('ping').ok"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ml-client:
+    build:
+      context: ./machine-learning-client
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+
+    expose:
+      - "5001"
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=5).close()"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  web-app:
+    build:
+      context: ./web-app
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-5050}:5000"
+
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB_NAME: fridge_tracker
+      ML_CLIENT_URL: http://ml-client:5001
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      ml-client:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=5).close()"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  mongo-data:
