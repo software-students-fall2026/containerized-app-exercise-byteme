@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
+from yolo_fakes import make_box
+
 from layer_detector import (
     DEFAULT_CONFIDENCE,
     DEFAULT_MODEL_PATH,
@@ -23,15 +25,6 @@ def fixture_image_bytes():
     buffer = BytesIO()
     Image.new("RGB", (60, 90), color="white").save(buffer, format="PNG")
     return buffer.getvalue()
-
-
-def make_box(class_id, confidence, xyxy):
-    """Fake one Ultralytics box: cls.item(), conf.item(), xyxy[0].tolist()."""
-    box = MagicMock()
-    box.cls.item.return_value = class_id
-    box.conf.item.return_value = confidence
-    box.xyxy.__getitem__.return_value.tolist.return_value = xyxy
-    return box
 
 
 def make_model(detections):

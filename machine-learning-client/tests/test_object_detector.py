@@ -1,13 +1,12 @@
-"""Unit tests for ShelfDetector.detect_objects with a mocked YOLO model.
-
-No real weights are loaded, so they will run fast in CI.
-"""
+"""Unit tests for ShelfDetector.detect_objects with a mocked YOLO model."""
 
 from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
 from PIL import Image
+
+from yolo_fakes import make_box
 
 from detector import ShelfDetector
 
@@ -20,15 +19,6 @@ def fixture_image_bytes():
     buffer = BytesIO()
     Image.new("RGB", (40, 30), color="white").save(buffer, format="PNG")
     return buffer.getvalue()
-
-
-def make_box(class_id, confidence, xyxy):
-    """Fake one Ultralytics box: cls.item(), conf.item(), xyxy[0].tolist()."""
-    box = MagicMock()
-    box.cls.item.return_value = class_id
-    box.conf.item.return_value = confidence
-    box.xyxy.__getitem__.return_value.tolist.return_value = xyxy
-    return box
 
 
 def make_model(detections):
