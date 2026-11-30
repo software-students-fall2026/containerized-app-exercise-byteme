@@ -14,6 +14,19 @@ function percent(ratio){
     return Math.round(ratio * 100) + '%';
 }
 
+function formatTime(timestamp){
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())){
+        return timestamp;
+    }
+    return date.toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    })
+}
+
 function loadPhoto(){
     const card = document.getElementById('photo_card');
     const img = document.getElementById('latest_photo');
@@ -70,9 +83,14 @@ function renderAlerts(alerts){
 }
 
 function renderFillChart(fillHistory){
+    const data = {
+        ...fillHistory,
+        labels: fillHistory.labels.map(formatTime),
+    };
+
     new Chart(document.getElementById('fill_chart'), {
         type: 'line',
-        data: fillHistory,
+        data: data,
         options: {
             spanGaps: true,
             scales: {
