@@ -4,6 +4,8 @@ import io
 import logging
 import os
 
+from functools import wraps
+
 import requests
 from flask import (
     Flask,
@@ -19,7 +21,6 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from functools import wraps
 from chart_data import build_dashboard_data
 from inventory import get_history, parse_since
 
@@ -89,10 +90,9 @@ def login_required(view):
 
     return wrapped
 
+
 # pylint: disable=too-many-locals,too-many-statements
-def create_app(
-    config=None, collection=None
-):
+def create_app(config=None, collection=None):
     """Create and configure the Flask app.
 
     ``collection`` lets tests inject a fake MongoDB collection.
