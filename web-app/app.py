@@ -90,10 +90,10 @@ def login_required(view):
 
     return wrapped
 
-
+# pylint: disable-next=too-many-locals,too-many-statements
 def create_app(
     config=None, collection=None
-):  # pylint: disable-next=too-many-locals, too-many-statements
+):
     """Create and configure the Flask app.
 
     ``collection`` lets tests inject a fake MongoDB collection.
