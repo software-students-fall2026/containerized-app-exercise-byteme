@@ -40,7 +40,7 @@ jobs:
         run: pipenv run black --check .
 
       - name: Check code quality
-        run: pipenv run pylint app.py pipeline.py db.py detector.py layout.py inventory.py seed.py tests
+        run: pipenv run pylint app.py pipeline.py occupancy.py db.py detector.py layout.py inventory.py seed.py tests
 
       - name: Build ML Docker image
         run: docker build --tag fridge-ml:ci .
@@ -50,6 +50,7 @@ jobs:
           pipenv run pytest tests \
             --cov=app \
             --cov=pipeline \
+            --cov=occupancy \
             --cov=db \
             --cov=detector \
             --cov=layout \
