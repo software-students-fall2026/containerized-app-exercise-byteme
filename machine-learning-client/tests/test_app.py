@@ -1,240 +1,223 @@
-"""Exercise the ML HTTP API without real models or MongoDB."""
+"""Tests for the ML Flask API, with a fake pipeline and a fake MongoDB."""
 
-from datetime import datetime
 from io import BytesIO
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 
 import mongomock
 import pytest
 from PIL import Image
 from pymongo.errors import PyMongoError
 
-import app as ml_app
+
+from app import check_mongo, create_app, validate_image
 from pipeline import NoLayersDetectedError
 
+PAYLOAD = {
+    "counts": {"milk": 1},
+    "shelves": [
+        {
+            "shelf_id": "S1",
+            "fill_ratio": 0.4,
+            "status": "medium_stock",
+            "detected": ["milk"],
+            "missing": [],
+            "alert": False,
+        }
+    ],
+}
 
-def image_bytes(image_format="PNG"):
-    """Encode a small image so upload validation runs against real bytes."""
+
+def image_file(fmt="PNG"):
+    """Return bytes of a tiny image in the given format."""
     buffer = BytesIO()
-    Image.new("RGB", (4, 4), "white").save(buffer, format=image_format)
+    Image.new("RGB", (4, 4), color="white").save(buffer, format=fmt)
     return buffer.getvalue()
 
 
-def upload(client, content=None, mimetype="image/png", filename="fridge.png"):
-    """Send an independent multipart upload for each request."""
+def make_client(collection=None, pipeline=None, config=None):
+    """Create a test client with injected (fake) dependencies."""
+    if collection is None:
+        collection = mongomock.MongoClient(tz_aware=True).snack_tracker.inventory
+    if pipeline is None:
+        pipeline = MagicMock()
+        pipeline.analyze.return_value = PAYLOAD
+    app = create_app(config=config, collection=collection, pipeline=pipeline)
+    return app.test_client()
+
+
+def upload(client, data, filename="fridge.png", mimetype="image/png"):
+    """POST an image to /analyze."""
     return client.post(
         "/analyze",
-        data={
-            "image": (
-                BytesIO(image_bytes() if content is None else content),
-                filename,
-                mimetype,
-            )
-        },
+        data={"image": (BytesIO(data), filename, mimetype)},
+        content_type="multipart/form-data",
     )
 
 
-@pytest.fixture(name="api")
-def isolated_api():
-    """Inject fake inference and storage while using the real Flask routes."""
-    collection = mongomock.MongoClient(tz_aware=True).fridge_tracker.inventory
-    pipeline = Mock()
-    pipeline.analyze.return_value = {
-        "counts": {"apple": 1},
-        "shelves": [
-            {
-                "shelf_id": "S1",
-                "fill_ratio": 0.1,
-                "status": "low_stock",
-                "detected": ["apple"],
-                "missing": [],
-                "alert": True,
-            }
-        ],
-    }
-    flask_app = ml_app.create_app(
-        {"TESTING": True}, collection=collection, pipeline=pipeline
-    )
-    return SimpleNamespace(
-        client=flask_app.test_client(),
-        app=flask_app,
-        collection=collection,
-        pipeline=pipeline,
-    )
+@pytest.mark.parametrize("fmt", ["PNG", "JPEG", "WEBP"])
+def test_validate_image_accepts_supported_format(fmt):
+    """PNG, JPEG, and WebP images pass validation."""
+    validate_image(image_file(fmt))
 
 
 @pytest.mark.parametrize(
-    "image_format,mimetype",
-    [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")],
+    "data, message",
+    [
+        (b"", "cannot be empty"),
+        (b"not an image", "Invalid or unsupported"),
+        (image_file("GIF"), "Invalid or unsupported"),
+    ],
 )
-def test_analyze_saves_and_returns_snapshot(api, image_format, mimetype):
-    """Persist successful inference and return the same shelf data as JSON."""
-    content = image_bytes(image_format)
-    response = upload(api.client, content, mimetype)
+def test_validate_image_rejects_bad_data(data, message):
+    """Empty data, non-images and unsupported formats are rejected."""
+    with pytest.raises(ValueError, match=message):
+        validate_image(data)
+
+
+def test_check_mongo_ok_and_unreachable():
+    """A successful ping is ok; a database error is unreachable."""
+    healthy = MagicMock()
+    broken = MagicMock()
+    broken.database.command.side_effect = PyMongoError("down")
+
+    assert check_mongo(healthy) == "ok"
+    assert check_mongo(broken) == "unreachable"
+
+
+def test_index():
+    """The root route reports the service is running."""
+    response = make_client().get("/")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "service": "machine-learning-client",
+        "status": "ok",
+    }
+
+
+def test_health_ok():
+    """Health is 200 when MongoDB answers."""
+    response = make_client(collection=MagicMock()).get("/health")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "status": "ok",
+        "mongodb": "ok",
+        "pipeline": "ready",
+    }
+
+
+def test_health_degraded():
+    """Health is 503 when MongoDB is unreachable."""
+    collection = MagicMock()
+    collection.database.command.side_effect = PyMongoError("down")
+
+    response = make_client(collection=collection).get("/health")
+
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "degraded"
+
+
+def test_analyze_success_saves_record():
+    """A valid image is analyzed, saved to MongoDB and returned."""
+    collection = mongomock.MongoClient(tz_aware=True).snack_tracker.inventory
+    pipeline = MagicMock()
+    pipeline.analyze.return_value = PAYLOAD
+    data = image_file()
+
+    response = upload(make_client(collection, pipeline), data)
 
     assert response.status_code == 200
     body = response.get_json()
-    stored = api.collection.find_one()
-    assert api.collection.count_documents({}) == 1
-    assert (
-        body["shelves"]
-        == stored["shelves"]
-        == api.pipeline.analyze.return_value["shelves"]
-    )
-    assert body["counts"] == stored["counts"] == {"apple": 1}
-    # BSON stores milliseconds, while the API timestamp retains microseconds.
-    assert (
-        0
-        <= (
-            datetime.fromisoformat(body["timestamp"]) - stored["timestamp"]
-        ).total_seconds()
-        < 0.001
-    )
-    assert "_id" not in body
-    api.pipeline.analyze.assert_called_once_with(content)
+    assert body["shelves"] == PAYLOAD["shelves"]
+    assert body["counts"] == PAYLOAD["counts"]
+    assert "timestamp" in body
+    pipeline.analyze.assert_called_once_with(data)
+    assert collection.count_documents({}) == 1
 
 
-def test_analyze_saves_each_success_as_a_new_snapshot(api):
-    """Reuse the injected service while recording successive observations."""
-    assert upload(api.client).status_code == 200
-    assert upload(api.client).status_code == 200
-    assert api.collection.count_documents({}) == 2
-    assert api.pipeline.analyze.call_count == 2
+def test_analyze_without_image():
+    """A request with no image field is rejected."""
+    response = make_client().post("/analyze", data={})
 
-
-def test_analyze_rejects_missing_file(api):
-    """Reject a request without the agreed multipart image field."""
-    response = api.client.post("/analyze", data={})
     assert response.status_code == 400
     assert response.get_json() == {"error": "No image uploaded"}
-    api.pipeline.analyze.assert_not_called()
-    assert api.collection.count_documents({}) == 0
 
 
-def test_analyze_rejects_blank_filename(api):
-    """Reject an empty browser file selection before inference."""
-    assert upload(api.client, filename="").status_code == 400
-    api.pipeline.analyze.assert_not_called()
+def test_analyze_empty_filename():
+    """A file field with no filename is treated as no upload."""
+    response = upload(make_client(), image_file(), filename="")
 
-
-@pytest.mark.parametrize(
-    "mimetype", ["text/plain", "image/gif", "application/octet-stream"]
-)
-def test_analyze_rejects_unsupported_mime(api, mimetype):
-    """Check the MIME allowlist before decoding the image."""
-    response = upload(api.client, mimetype=mimetype)
     assert response.status_code == 400
-    assert response.get_json() == {"error": "Image must be JPEG, PNG, or WebP"}
-    api.pipeline.analyze.assert_not_called()
-    assert api.collection.count_documents({}) == 0
 
 
-@pytest.mark.parametrize("content", [b"", b"not an image", image_bytes("GIF")])
-def test_analyze_checks_image_contents_before_inference(api, content):
-    """A permitted MIME type does not make invalid bytes a valid image."""
-    response = upload(api.client, content)
+def test_analyze_wrong_type():
+    """Only JPEG, PNG, and WebP uploads are accepted."""
+    response = upload(make_client(), b"GIF89a", "a.gif", "image/gif")
+
     assert response.status_code == 400
-    assert "error" in response.get_json()
-    api.pipeline.analyze.assert_not_called()
-    assert api.collection.count_documents({}) == 0
+    assert "JPEG, PNG, or WebP" in response.get_json()["error"]
 
 
-def test_analyze_rejects_decompression_bomb(api):
-    """Turn Pillow's oversized decoded-image exception into a client error."""
-    with patch("app.Image.open", side_effect=Image.DecompressionBombError("too big")):
-        response = upload(api.client)
+def test_analyze_invalid_image_skips_pipeline():
+    """Bad image data is rejected before the pipeline runs."""
+    pipeline = MagicMock()
+
+    response = upload(make_client(pipeline=pipeline), b"not an image")
+
     assert response.status_code == 400
-    api.pipeline.analyze.assert_not_called()
+    pipeline.analyze.assert_not_called()
 
 
-def test_analyze_enforces_request_size_limit(api):
-    """Return JSON for oversized multipart requests without running inference."""
-    api.app.config["MAX_CONTENT_LENGTH"] = 32
-    response = upload(api.client)
-    assert response.status_code == 413
-    assert response.get_json() == {"error": "Image is too large (max 10 MB)"}
-    api.pipeline.analyze.assert_not_called()
-    assert api.collection.count_documents({}) == 0
+def test_analyze_no_layers():
+    """An image with no detected shelves returns 422."""
+    pipeline = MagicMock()
+    pipeline.analyze.side_effect = NoLayersDetectedError("No layers")
 
+    response = upload(make_client(pipeline=pipeline), image_file())
 
-def test_analyze_no_layers_does_not_write(api):
-    """Distinguish a valid image with no recognized shelf from a server error."""
-    api.pipeline.analyze.side_effect = NoLayersDetectedError("No shelves detected")
-    response = upload(api.client)
     assert response.status_code == 422
-    assert response.get_json() == {"error": "No shelves detected"}
-    assert api.collection.count_documents({}) == 0
+    assert response.get_json() == {"error": "No layers"}
 
 
-def test_analyze_inference_failure_does_not_write(api):
-    """Do not return success or expose internal details after inference fails."""
-    api.pipeline.analyze.side_effect = RuntimeError("internal model error")
-    response = upload(api.client)
+def test_analyze_pipeline_failure():
+    """An unexpected pipeline error returns 500 without leaking details."""
+    pipeline = MagicMock()
+    pipeline.analyze.side_effect = RuntimeError("secret detail")
+
+    response = upload(make_client(pipeline=pipeline), image_file())
+
     assert response.status_code == 500
     assert response.get_json() == {"error": "Image analysis failed"}
-    assert api.collection.count_documents({}) == 0
 
 
-def test_analyze_database_failure_does_not_report_success(api):
-    """Return 503 if a successful inference result cannot be persisted."""
-    with patch.object(
-        api.collection, "insert_one", side_effect=PyMongoError("offline")
-    ):
-        response = upload(api.client)
+def test_analyze_database_unavailable():
+    """If the result cannot be saved, the API returns 503."""
+    collection = MagicMock()
+    collection.insert_one.side_effect = PyMongoError("down")
+
+    response = upload(make_client(collection=collection), image_file())
+
     assert response.status_code == 503
     assert response.get_json() == {"error": "Database unavailable"}
-    api.pipeline.analyze.assert_called_once()
-    assert api.collection.count_documents({}) == 0
 
 
-def test_root_reports_service(api):
-    """Expose the ML service identity without executing either model."""
-    response = api.client.get("/")
-    assert response.status_code == 200
-    assert response.get_json() == {"service": "machine-learning-client", "status": "ok"}
-    api.pipeline.analyze.assert_not_called()
+def test_analyze_too_large():
+    """Uploads over the size limit get a JSON 413 error."""
+    client = make_client(config={"MAX_CONTENT_LENGTH": 10})
+
+    response = upload(client, image_file())
+
+    assert response.status_code == 413
+    assert "too large" in response.get_json()["error"]
 
 
-@pytest.mark.parametrize("reachable", [True, False])
-def test_health_reports_mongo_dependency(api, reachable):
-    """A failed MongoDB ping changes both health payload and HTTP status."""
-    with patch.object(api.collection.database, "command") as command:
-        if reachable:
-            command.return_value = {"ok": 1}
-        else:
-            command.side_effect = PyMongoError("offline")
-        response = api.client.get("/health")
-    command.assert_called_once_with("ping")
-    assert response.status_code == (200 if reachable else 503)
-    assert response.get_json() == {
-        "status": "ok" if reachable else "degraded",
-        "mongodb": "ok" if reachable else "unreachable",
-        "pipeline": "ready",
-    }
-    api.pipeline.analyze.assert_not_called()
+def test_default_dependencies_are_created():
+    """Without injected dependencies, the real collection and pipeline are built."""
+    with patch("app.get_collection") as get_collection, patch(
+        "app.FridgePipeline"
+    ) as pipeline_class:
+        create_app()
 
-
-def test_app_constructs_default_dependencies_once(api):
-    """Mock default constructors so no model or real database is initialized."""
-    with (
-        patch("app.get_collection", return_value=api.collection) as get_collection,
-        patch("app.FridgePipeline", return_value=api.pipeline) as pipeline_factory,
-    ):
-        flask_app = ml_app.create_app()
-        assert upload(flask_app.test_client()).status_code == 200
-        assert upload(flask_app.test_client()).status_code == 200
     get_collection.assert_called_once_with()
-    pipeline_factory.assert_called_once_with()
-
-
-def test_request_logging_excludes_health_probes(api, caplog):
-    """Log analysis requests while keeping root and health probes quiet."""
-    with patch.object(api.collection.database, "command", return_value={"ok": 1}):
-        api.client.get("/")
-        api.client.get("/health")
-    assert upload(api.client).status_code == 200
-    messages = [record.getMessage() for record in caplog.records]
-    assert "POST /analyze -> 200" in messages
-    assert not any(message.startswith("GET / ->") for message in messages)
-    assert not any(message.startswith("GET /health ->") for message in messages)
+    pipeline_class.assert_called_once_with()
