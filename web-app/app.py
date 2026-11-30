@@ -5,10 +5,21 @@ import logging
 import os
 
 import requests
-from flask import Flask, jsonify, render_template, request, send_file
+from flask import (
+    Flask,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+    redirect,
+    session,
+    url_for,
+)
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
+from werkzeug.security import check_password_hash, generate_password_hash
 
+from functools import wraps
 from chart_data import build_dashboard_data
 from inventory import get_history, parse_since
 
@@ -65,7 +76,23 @@ def save_latest_photo(collection, data, mimetype):
     )
 
 
-def create_app(config=None, collection=None):
+def login_required(view):
+    """Redirect pages, or return 401 for API calls, when nobody is logged in."""
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if "username" not in session:
+            if request.path.startswith("/api") or request.method == "POST":
+                return jsonify({"error": "Login required"}), 401
+            return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def create_app(
+    config=None, collection=None
+):  # pylint: disable=too-many-locals,too-many-statements
     """Create and configure the Flask app.
 
     ``collection`` lets tests inject a fake MongoDB collection.
@@ -76,6 +103,7 @@ def create_app(config=None, collection=None):
         MONGO_DB_NAME=os.getenv("MONGO_DB_NAME", "fridge_tracker"),
         ML_CLIENT_URL=os.getenv("ML_CLIENT_URL", "http://ml-client:5001"),
         MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
+        SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-change-me"),
     )
     if config:
         app.config.update(config)
@@ -88,6 +116,8 @@ def create_app(config=None, collection=None):
             serverSelectionTimeoutMS=MONGO_TIMEOUT_MS,
         )
         collection = client[app.config["MONGO_DB_NAME"]]["inventory"]
+
+    users = collection.database["users"]
 
     @app.errorhandler(413)
     def too_large(_error):
@@ -112,14 +142,17 @@ def create_app(config=None, collection=None):
         return jsonify({"status": status, **checks}), 200 if healthy else 503
 
     @app.route("/")
+    @login_required
     def dashboard():
         return render_template("dashboard.html")
 
     @app.route("/capture")
+    @login_required
     def capture():
         return render_template("capture.html")
 
     @app.route("/latest-photo")
+    @login_required
     def latest_photo():
         doc = collection.database["latest_photo"].find_one({"_id": "latest"})
         if doc is None:
@@ -129,6 +162,7 @@ def create_app(config=None, collection=None):
         return response
 
     @app.route("/api/inventory")
+    @login_required
     def api_inventory():
         limit = request.args.get("limit", DEFAULT_HISTORY, type=int)
         limit = max(1, min(limit, MAX_HISTORY))
@@ -145,6 +179,7 @@ def create_app(config=None, collection=None):
         return jsonify(build_dashboard_data(get_history(collection, limit, since)))
 
     @app.route("/upload", methods=["POST"])
+    @login_required
     def upload():
         image = request.files.get("image")
         if image is None or image.filename == "":
@@ -164,6 +199,56 @@ def create_app(config=None, collection=None):
             except PyMongoError:
                 app.logger.exception("Could not save latest photo")
         return jsonify(payload), status
+
+    @app.route("/register", methods=["GET", "POST"])
+    def register():
+        if request.method == "GET":
+            return render_template("register.html")
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        if not username or len(password) < 8:
+            return (
+                render_template(
+                    "register.html",
+                    error="Username required; password must be 8+ characters.",
+                ),
+                400,
+            )
+        if users.find_one({"username": username}):
+            return (
+                render_template("register.html", error="That username is taken."),
+                400,
+            )
+        users.insert_one(
+            {"username": username, "password_hash": generate_password_hash(password)}
+        )
+        session.clear()
+        session["username"] = username
+        return redirect(url_for("dashboard"))
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "GET":
+            return render_template("login.html")
+        user = users.find_one({"username": request.form.get("username", "").strip()})
+        if user is None or not check_password_hash(
+            user["password_hash"], request.form.get("password", "")
+        ):
+            return (
+                render_template("login.html", error="Wrong username or password."),
+                401,
+            )
+        session.clear()
+        session["username"] = user["username"]
+        next_url = request.args.get("next", "")
+        if not next_url.startswith("/") or next_url.startswith("//"):
+            next_url = url_for("dashboard")
+        return redirect(next_url)
+
+    @app.route("/logout", methods=["POST"])
+    def logout():
+        session.clear()
+        return redirect(url_for("login"))
 
     return app
 
