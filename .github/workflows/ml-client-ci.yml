@@ -42,6 +42,9 @@ jobs:
       - name: Check code quality
         run: pipenv run pylint db.py detector.py layout.py inventory.py seed.py tests
 
+      - name: Build ML Docker image
+        run: docker build --tag fridge-ml:ci .
+
       - name: Run tests with coverage
         run: |
           pipenv run pytest tests \
