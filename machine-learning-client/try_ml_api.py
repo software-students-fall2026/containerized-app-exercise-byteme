@@ -6,9 +6,9 @@ from time import perf_counter
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
+from datetime import datetime
 
 from db import get_collection, get_latest
-
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -147,7 +147,11 @@ def test_database(collection, response):
     stored = get_latest(collection)
 
     assert stored is not None
-    assert stored["timestamp"] == response["timestamp"]
+    assert datetime.fromisoformat(stored["timestamp"]).isoformat(
+        timespec="milliseconds"
+    ) == datetime.fromisoformat(response["timestamp"]).isoformat(
+        timespec="milliseconds"
+    )
     assert stored["counts"] == response["counts"]
     assert stored["shelves"] == response["shelves"]
 

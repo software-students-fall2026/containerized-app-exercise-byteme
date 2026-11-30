@@ -1,0 +1,43 @@
+# Python environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Test files and reports
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+pytest.ini
+
+# Training data and artifacts
+training/
+runs/
+fixtures/
+
+# Local debugging outputs
+outputs/
+detection_outputs/
+layer_detection_test/
+
+# Local testing scripts
+try_*.py
+compare_models.py
+
+# Unused pretrained model files
+yolo11n.pt
+yolo11s.pt
+yolo11m.pt
+
+# Environment and system files
+.env
+.env.*
+.DS_Store
+**/.DS_Store
+.git/
