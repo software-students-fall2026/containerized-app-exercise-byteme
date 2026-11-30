@@ -60,6 +60,7 @@ services:
       MONGO_URI: mongodb://mongodb:27017
       MONGO_DB_NAME: fridge_tracker
       ML_CLIENT_URL: http://ml-client:5001
+      SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
 
     depends_on:
       mongodb:
