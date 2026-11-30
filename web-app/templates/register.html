@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Create Account - Fridge Inventory Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css')}}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css')}}">
+</head>
+<body>
+    <main class="auth-card">
+        <h1>Create Account</h1>
+        <p class="subtitle">Fridge Inventory Tracker</p>
+        
+        {% if error%}<p class ="alert">{{ error }}</p>{% endif %}
+  
+        <form method="post" class="auth-form">
+            <label>
+                Username 
+                <input name="username" autocomplete="username" required>
+            </label>
+            <label>
+                Password (8+ characters)
+                <input name="password" type="password" autocomplete="new-password" required>
+            </label>
+            <button type="submit">Create Account</button>
+        </form>
+    <p class="switch">Already have an account? <a href="{{ url_for('login') }}"> Log In</a></p>
+    </main>
+</body>
+</html>
