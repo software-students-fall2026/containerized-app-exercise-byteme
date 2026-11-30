@@ -91,7 +91,7 @@ def login_required(view):
     return wrapped
 
 
-# pylint: disable=too-many-locals,too-many-statements
+# pylint: disable-next=too-many-locals,too-many-statements
 def create_app(config=None, collection=None):
     """Create and configure the Flask app.
 

@@ -21,3 +21,12 @@ def app(collection):
         {"TESTING": True, "ML_CLIENT_URL": "http://ml.test"},
         collection=collection,
     )
+
+
+@pytest.fixture
+def client(app):
+    """A test client that is already logged in."""
+    test_client = app.test_client()
+    with test_client.session_transaction() as sess:
+        sess["username"] = "tester"
+    return test_client
