@@ -1,25 +1,42 @@
-"""Smoke test: check /health, /api/inventory and /upload on a running server."""
+"""Smoke test for a running server.
+
+Logs in, then checks /health, /api/inventory and /upload.
+"""
 
 import argparse
 import sys
+import uuid
 
 import requests
 
 TIMEOUT_SEC = 35
 
 
-def check_health(base_url):
+def log_in(session, base_url):
+    """Register a fresh test account so the session is logged in."""
+    username = f"smoke_{uuid.uuid4().hex[:8]}"
+    response = session.post(
+        f"{base_url}/register",
+        data={"username": username, "password": "smoke_password"},
+        timeout=TIMEOUT_SEC,
+    )
+    assert response.status_code == 200, f"status {response.status_code}"
+    assert response.url.rstrip("/") == base_url, "not sent to the dashboard"
+    return f"as {username}"
+
+
+def check_health(session, base_url):
     """Check that /health says the app, MongoDB and ML client are all good."""
-    response = requests.get(f"{base_url}/health", timeout=TIMEOUT_SEC)
+    response = session.get(f"{base_url}/health", timeout=TIMEOUT_SEC)
     body = response.json()
     assert response.status_code == 200, f"status {response.status_code}: {body}"
     assert body.get("status") == "ok", f"unexpected body: {body}"
     return body
 
 
-def check_inventory(base_url):
+def check_inventory(session, base_url):
     """Check that /api/inventory returns the chart data shape."""
-    response = requests.get(f"{base_url}/api/inventory", timeout=TIMEOUT_SEC)
+    response = session.get(f"{base_url}/api/inventory", timeout=TIMEOUT_SEC)
     assert response.status_code == 200, f"status {response.status_code}"
     body = response.json()
     for key in ("history", "current", "low_stock", "shelves", "fill_history", "alerts"):
@@ -29,10 +46,10 @@ def check_inventory(base_url):
     return f"{len(body['shelves'])} shelf(s), {len(body['alerts'])} alert(s)"
 
 
-def check_upload(base_url, image_path):
+def check_upload(session, base_url, image_path):
     """Check that /upload accepts an image and returns shelf statuses."""
     with open(image_path, "rb") as f:
-        response = requests.post(
+        response = session.post(
             f"{base_url}/upload",
             files={"image": (image_path, f, "image/jpeg")},
             timeout=TIMEOUT_SEC,
@@ -56,11 +73,13 @@ def main():
     parser.add_argument("--image", default="sample.jpg")
     args = parser.parse_args()
     base_url = args.base_url.rstrip("/")
+    session = requests.Session()
 
     checks = [
-        ("GET  /health", lambda: check_health(base_url)),
-        ("GET  /api/inventory", lambda: check_inventory(base_url)),
-        ("POST /upload", lambda: check_upload(base_url, args.image)),
+        ("POST /register", lambda: log_in(session, base_url)),
+        ("GET  /health", lambda: check_health(session, base_url)),
+        ("GET  /api/inventory", lambda: check_inventory(session, base_url)),
+        ("POST /upload", lambda: check_upload(session, base_url, args.image)),
     ]
 
     failures = 0
