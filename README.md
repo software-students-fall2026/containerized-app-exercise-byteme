@@ -116,11 +116,19 @@ To use a different port, for example if 5050 is taken:
 WEB_HOST_PORT=8080 docker compose up --build
 ```
 
-To set your own `SECRET_KEY`, create a `.env` file in the repository root (Docker Compose reads it automatically):
+To set your own `SECRET_KEY`, create `.env` in the repository root from the example and edit it:
 
 ```bash
-echo "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> .env
+cp .env.example .env
 ```
+
+Then replace `change-me-to-a-long-random-string` with a random value, for example the output of:
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+(Use `python` instead of `python3` on Windows.) Docker Compose reads `SECRET_KEY` from this file automatically.
 
 `.env.example` contains the same variables with localhost addresses for running the Python apps outside Docker. Copy it to `.env` and load it into your terminal with `set -a; source .env; set +a`. The Python apps do not load `.env` on their own. Docker Compose reads it only to fill in values like `SECRET_KEY`. Do not commit `.env` or put real credentials in `.env.example`.
 
