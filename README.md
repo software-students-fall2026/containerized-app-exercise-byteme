@@ -144,6 +144,49 @@ MONGO_URI="mongodb://localhost:27017" MONGO_DB_NAME="fridge_tracker" ML_CLIENT_U
 
 The script adds three snapshots (November 28, 2026 at 09:00, 10:00 and 11:00 UTC) using the same status rules as the real pipeline. It is repeatable: running it again adds no duplicates and never deletes real data. Without an ML service, the dashboard works and `/health` reports `degraded`, but uploading a photo returns an ML connection error. Stop the database with `docker stop shelf-mongodb`.
 
+### Windows (PowerShell)
+
+`docker compose up --build`, `docker compose down` and the other Docker commands work the same way. These commands differ:
+
+Check health (use `curl.exe`, because `curl` is an alias in PowerShell):
+
+```powershell
+curl.exe http://localhost:5050/health
+```
+
+Use a different port:
+
+```powershell
+$env:WEB_HOST_PORT=8080; docker compose up --build
+```
+
+Create a `.env` with a random `SECRET_KEY`:
+
+```powershell
+"SECRET_KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')" | Out-File -Encoding ascii .env
+```
+
+Seed the database and run the web app locally (set the variables first, then run the command):
+
+```powershell
+$env:MONGO_URI="mongodb://localhost:27017"
+pipenv run python seed.py
+```
+
+```powershell
+$env:MONGO_URI="mongodb://localhost:27017"
+$env:MONGO_DB_NAME="fridge_tracker"
+$env:ML_CLIENT_URL="http://localhost:5001"
+pipenv run flask --app app:create_app run --port 5050
+```
+
+Run tests and lint (set `PYTHONPATH` first):
+
+```powershell
+$env:PYTHONPATH="."
+pipenv run pylint app.py inventory.py chart_data.py tests
+```
+
 ## Inventory Data Contract
 
 Each snapshot in `fridge_tracker.inventory` has a UTC timestamp and a list of shelves:
