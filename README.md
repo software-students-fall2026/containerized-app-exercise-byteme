@@ -4,14 +4,14 @@
 [![Web App CI](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/web-app-ci.yml/badge.svg)](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/web-app-ci.yml)
 [![Lint](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml/badge.svg)](https://github.com/software-students-fall2026/containerized-app-exercise-byteme/actions/workflows/lint.yml)
 
-Fridge Shelf Tracker tells you how well stocked each shelf of your fridge is. Take or upload a photo of the fridge and the system detects each shelf, finds the objects on it, and reports a stock status per shelf. The web dashboard shows the latest status of every shelf, a history chart over time, and alerts for shelves that are empty or running low.
+Fridge Shelf Tracker tells you how well stocked each shelf of your fridge is. Take or upload a photo of the fridge and the system detects each shelf, finds the objects on it, and reports a stock status per shelf. The web dashboard shows the latest status of every shelf, a history chart over time, and alerts for shelves that are empty or running low. Each person signs in with their own account before using the dashboard.
 
 The system is made of three containers: a **machine learning client** (YOLO models behind a Flask API), a **web app** (Flask dashboard), and a **MongoDB** database.
 
 ## Team
 
 - [Tracy](https://github.com/TracyWang0904): web backend and web Dockerfile
-- [Emma](https://github.com/emma6594): camera interface, dashboard, charts, and Docker Compose
+- [Emma](https://github.com/emma6594): camera interface, dashboard, login, charts, and Docker Compose
 - [Uuree](https://github.com/Uuriii1003): database helpers, CI, seed data, and documentation
 - [Jingjing](https://github.com/JingjingWang129): object and layer detection, ML pipeline, and ML container
 
@@ -80,7 +80,7 @@ The first build downloads PyTorch and YOLO weights and can take several minutes.
 
 [http://localhost:5050](http://localhost:5050)
 
-Use the camera page (`/capture`) to take or upload a fridge photo, then return to the dashboard to see the shelf statuses, alerts, and history.
+You'll land on the login page. Click **Register**, pick a username and a password (at least 8 characters), and you'll go straight to the dashboard. Then, use the camera page (`/capture`) to take or upload a fridge photo, and return to the dashboard to see the shelf statuses, alerts, and history. Use **Log Out** in the top right corner to sign out.
 
 Check that everything is reachable:
 
@@ -100,7 +100,7 @@ To also delete the stored data, use `docker compose down -v`.
 
 ### Environment variables
 
-Docker Compose sets all variables the containers need, so no `.env` file is required to run the system. The only optional setting is the port on your computer:
+Docker Compose sets all variables the containers need, so no `.env` file is required to run the system. The optional settings are the port on your computer and the session secret:
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
@@ -108,6 +108,7 @@ Docker Compose sets all variables the containers need, so no `.env` file is requ
 | `MONGO_URI` | MongoDB address used by both subsystems | `mongodb://mongodb:27017` |
 | `MONGO_DB_NAME` | Database name used by the web app | `fridge_tracker` |
 | `ML_CLIENT_URL` | Address the web app uses to reach the ML service | `http://ml-client:5001` |
+| `SECRET_KEY` | Signs login sessions. Set a long random value in `.env` for anything beyond local testing | `dev-only-change-me` |
 
 To use a different port, for example if 5050 is taken:
 
@@ -115,7 +116,13 @@ To use a different port, for example if 5050 is taken:
 WEB_HOST_PORT=8080 docker compose up --build
 ```
 
-`.env.example` contains the same variables with localhost addresses for running the Python apps outside Docker. Copy it to `.env` and load it into your terminal with `set -a; source .env; set +a`. The applications do not load `.env` on their own. Do not commit `.env` or put real credentials in `.env.example`.
+To set your own `SECRET_KEY`, create a `.env` file in the repository root (Docker Compose reads it automatically):
+
+```bash
+echo "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> .env
+```
+
+`.env.example` contains the same variables with localhost addresses for running the Python apps outside Docker. Copy it to `.env` and load it into your terminal with `set -a; source .env; set +a`. The Python apps do not load `.env` on their own. Docker Compose reads it only to fill in values like `SECRET_KEY`. Do not commit `.env` or put real credentials in `.env.example`.
 
 The ML client always uses the database `fridge_tracker` and collection `inventory`, so keep `MONGO_DB_NAME=fridge_tracker`.
 
@@ -164,7 +171,7 @@ Each snapshot in `fridge_tracker.inventory` has a UTC timestamp and a list of sh
 }
 ```
 
-This is a data-shape example, not a runnable program. The API returns the timestamp as an ISO 8601 string. Older records with only a `counts` dictionary are still supported. The latest uploaded photo is stored separately in the `latest_photo` collection and replaced by each successful upload.
+This is a data-shape example, not a runnable program. The API returns the timestamp as an ISO 8601 string. Older records with only a `counts` dictionary are still supported. The latest uploaded photo is stored separately in the `latest_photo` collection and replaced by each successful upload. Accounts are stored in the `users` collection as a username and a hashed password; plain-text passwords are never saved.
 
 ## Web Routes
 
@@ -176,6 +183,11 @@ This is a data-shape example, not a runnable program. The API returns the timest
 | GET | `/latest-photo` | Return the stored image, or 404 when none exists |
 | GET | `/health` | Check MongoDB and the ML service; 503 when either is unreachable |
 | GET | `/api/inventory` | Chart data, shelf statuses, and alerts |
+| GET, POST | `/register` | Create an account (password at least 8 characters) and log in |
+| GET, POST | `/login` | Log in; `?next=` returns you to the page you were trying to open |
+| POST | `/logout` | Log out and return to the login page |
+
+Every route except `/login`, `/register`, and `/health` requires login. Logged-out page visits redirect to `/login`; logged-out API calls and uploads return `401`.
 
 `/api/inventory` accepts `limit` (default 100, clamped to 1-500) and `since` (an ISO 8601 timestamp), for example `/api/inventory?limit=50&since=2026-11-28T00:00:00Z`. The response contains `shelves`, `fill_history`, and `alerts`, plus the legacy fields `history`, `current`, and `low_stock`.
 
@@ -220,7 +232,7 @@ With the system running, from `web-app`:
 pipenv run python smoke_test.py http://localhost:5050 --image /absolute/path/to/fridge.jpg
 ```
 
-It checks `/health`, `/api/inventory`, and `/upload`; every returned shelf must have a `shelf_id` and a `status`.
+It registers a temporary `smoke_...` account, then checks `/health`, `/api/inventory`, and `/upload`. The upload must return at least one shelf, and every shelf must have a `shelf_id` and a `status`. Pass your own photo with `--image` (the default, `sample.jpg`, is not included in the repository). The URL is optional and defaults to `http://localhost:5050`.
 
 ## Development Workflow
 
